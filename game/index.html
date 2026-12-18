@@ -1,0 +1,289 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RAMEN RUMBLE — a 60-second card duel</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; }
+  :root{
+    --ink:#2b1608; --paper:#fff7e8; --red:#e63946; --orange:#ff8c42;
+    --gold:#ffc53d; --teal:#2ec4b6; --plum:#5b2a86; --night:#1d1033;
+  }
+  html,body{ height:100%; }
+  body{
+    font-family:"Trebuchet MS","Segoe UI",system-ui,sans-serif; color:var(--paper);
+    background:
+      radial-gradient(1100px 600px at 50% -10%, #7b2d8b 0%, transparent 60%),
+      radial-gradient(900px 700px at 85% 110%, #b23a48 0%, transparent 55%),
+      linear-gradient(160deg, #2a1450 0%, var(--night) 55%, #12081f 100%);
+    overflow:hidden;
+  }
+  #app{ position:relative; height:100vh; max-width:1180px; margin:0 auto; padding:10px 14px; display:flex; flex-direction:column; }
+  /* hanging lanterns */
+  .lanterns{ position:absolute; top:0; left:0; right:0; display:flex; justify-content:space-around; pointer-events:none; z-index:1; }
+  .lantern{ font-size:30px; filter:drop-shadow(0 0 14px rgba(255,150,60,.85)); animation:sway 3.4s ease-in-out infinite alternate; transform-origin:top center; }
+  .lantern:nth-child(2n){ animation-delay:-1.2s; } .lantern:nth-child(3n){ animation-delay:-2.1s; }
+  @keyframes sway{ from{ transform:rotate(-4deg);} to{ transform:rotate(4deg);} }
+
+  /* ---------- HUD rows ---------- */
+  .chef-row{ display:flex; align-items:center; gap:14px; z-index:2; }
+  .avatar{
+    width:64px; height:64px; border-radius:50%; flex:0 0 auto; display:grid; place-items:center;
+    font-size:38px; background:radial-gradient(circle at 35% 30%, #ffe9b8, var(--orange));
+    border:3px solid var(--gold); box-shadow:0 4px 18px rgba(0,0,0,.45);
+  }
+  .avatar.foe{ background:radial-gradient(circle at 35% 30%, #ffd6e0, #c9184a); border-color:#ff8fab; }
+  .chef-meta{ min-width:170px; }
+  .chef-name{ font-size:21px; font-weight:900; letter-spacing:.5px; text-shadow:0 2px 0 rgba(0,0,0,.4); }
+  .chef-sub{ font-size:12px; opacity:.85; font-weight:700; letter-spacing:1.5px; text-transform:uppercase; }
+  .hearts{ font-size:19px; letter-spacing:2px; margin-top:2px; }
+  .hearts .lost{ filter:grayscale(1); opacity:.35; }
+  .spacer{ flex:1; }
+  .pill{
+    background:rgba(0,0,0,.38); border:2px solid rgba(255,197,61,.65); border-radius:999px;
+    padding:6px 14px; font-weight:900; font-size:15px; white-space:nowrap;
+  }
+  .icon-btn{
+    cursor:pointer; border:2px solid rgba(255,255,255,.4); background:rgba(0,0,0,.38); color:var(--paper);
+    border-radius:12px; font-size:18px; padding:6px 10px; font-weight:900;
+  }
+  .icon-btn:hover{ background:rgba(255,140,66,.35); }
+
+  /* opponent hand backs */
+  #foe-hand{ display:flex; gap:6px; }
+  .card-back{
+    width:44px; height:62px; border-radius:8px; display:grid; place-items:center; font-size:24px;
+    background:repeating-linear-gradient(45deg,#8e2a5c 0 8px,#a4133c 8px 16px);
+    border:2px solid #ffb3c6; box-shadow:0 3px 8px rgba(0,0,0,.5);
+  }
+
+  /* ---------- bowls ---------- */
+  .bowl-zone{ display:flex; align-items:center; justify-content:center; gap:18px; z-index:2; }
+  .bowl{
+    position:relative; width:340px; min-height:118px; border-radius:22px; padding:8px 12px 10px;
+    background:linear-gradient(180deg, rgba(255,247,232,.16), rgba(0,0,0,.30));
+    border:2px dashed rgba(255,197,61,.55);
+  }
+  .bowl.mine{ border-color:rgba(46,196,182,.7); }
+  .bowl-label{ display:flex; justify-content:space-between; align-items:baseline; font-weight:900; }
+  .bowl-label .who{ font-size:13px; letter-spacing:2px; text-transform:uppercase; opacity:.9; }
+  .flavor{ font-size:30px; color:var(--gold); text-shadow:0 2px 0 rgba(0,0,0,.45); }
+  .flavor small{ font-size:15px; }
+  .bowl-cards{ display:flex; gap:6px; flex-wrap:wrap; min-height:56px; align-items:center; }
+  .bowl-empty{ opacity:.75; font-weight:700; font-size:14px; padding:14px 4px; }
+  .mini{
+    width:52px; height:66px; border-radius:9px; background:var(--paper); color:var(--ink);
+    display:flex; flex-direction:column; align-items:center; justify-content:center; gap:0;
+    border:2px solid var(--ink); box-shadow:0 3px 0 rgba(0,0,0,.4); position:relative;
+    animation:pop .35s cubic-bezier(.2,1.6,.4,1);
+  }
+  .mini .e{ font-size:27px; line-height:1.05; }
+  .mini .v{ font-size:13px; font-weight:900; color:#b23a48; }
+  .mini.scorched{ filter:grayscale(.7) brightness(.75); }
+  @keyframes pop{ from{ transform:scale(.4) rotate(-8deg); opacity:0;} }
+  .synergy{ min-height:20px; font-size:13px; font-weight:900; color:var(--teal); letter-spacing:.4px; }
+  .synergy.foe{ color:#ff8fab; }
+
+  /* tug-of-war taste meter */
+  #meter-wrap{ z-index:2; margin:2px auto; width:min(640px,92%); }
+  #meter-labels{ display:flex; justify-content:space-between; font-size:12px; font-weight:900; letter-spacing:2px; }
+  #meter{ height:16px; border-radius:999px; background:linear-gradient(90deg,#c9184a,#590d22); border:2px solid rgba(255,255,255,.5); overflow:hidden; position:relative; }
+  #meter-fill{ height:100%; width:50%; margin-left:auto; background:linear-gradient(90deg,#80ffdb,var(--teal)); transition:width .6s cubic-bezier(.2,1.2,.3,1); }
+  #meter::after{ content:""; position:absolute; left:50%; top:0; bottom:0; width:3px; background:#fff; opacity:.8; }
+
+  #banner{
+    z-index:3; text-align:center; font-size:clamp(20px,3.4vw,32px); font-weight:900; letter-spacing:.5px;
+    min-height:40px; text-shadow:0 3px 0 rgba(0,0,0,.45); display:flex; align-items:center; justify-content:center;
+  }
+  #banner .pop-in{ animation:bannerPop .45s cubic-bezier(.2,1.8,.4,1); display:inline-block; }
+  @keyframes bannerPop{ from{ transform:scale(.6); opacity:0;} }
+
+  /* ---------- player hand ---------- */
+  #hand-zone{ margin-top:auto; z-index:2; }
+  #controls{ display:flex; align-items:center; gap:14px; justify-content:center; margin-bottom:4px; }
+  #steam{ font-size:22px; letter-spacing:3px; }
+  #steam .off{ filter:grayscale(1); opacity:.3; }
+  .steam-label{ font-size:12px; font-weight:900; letter-spacing:2px; }
+  #end-turn{
+    cursor:pointer; border:3px solid var(--ink); border-radius:16px; padding:12px 26px;
+    font-family:inherit; font-size:19px; font-weight:900; letter-spacing:.5px; color:var(--ink);
+    background:linear-gradient(180deg,#ffe29a,var(--gold)); box-shadow:0 5px 0 var(--ink);
+    transition:transform .08s, box-shadow .08s;
+  }
+  #end-turn:hover:not(:disabled){ transform:translateY(-2px); box-shadow:0 7px 0 var(--ink); }
+  #end-turn:active:not(:disabled){ transform:translateY(3px); box-shadow:0 2px 0 var(--ink); }
+  #end-turn:disabled{ filter:grayscale(.8); opacity:.55; cursor:default; }
+  #hint{ text-align:center; font-size:14px; font-weight:700; opacity:.92; min-height:20px; }
+  #hand{ display:flex; justify-content:center; gap:10px; padding:6px 0 2px; min-height:182px; align-items:flex-end; }
+  .card{
+    width:138px; height:176px; border-radius:16px; background:linear-gradient(180deg,#fffdf4,var(--paper));
+    color:var(--ink); border:3px solid var(--ink); box-shadow:0 6px 0 rgba(0,0,0,.45);
+    padding:8px 9px; display:flex; flex-direction:column; position:relative; cursor:pointer;
+    transition:transform .15s, box-shadow .15s, filter .15s; transform-origin:bottom center;
+    animation:deal .4s cubic-bezier(.2,1.4,.4,1) backwards;
+  }
+  @keyframes deal{ from{ transform:translateY(60px) rotate(6deg); opacity:0;} }
+  .card:hover{ transform:translateY(-16px) rotate(-1deg) scale(1.04); box-shadow:0 16px 24px rgba(0,0,0,.5); z-index:5; }
+  .card.unaffordable{ filter:grayscale(.75) brightness(.8); cursor:not-allowed; }
+  .card.unaffordable:hover{ transform:none; }
+  .card .top{ display:flex; justify-content:space-between; align-items:flex-start; }
+  .card .cost{
+    width:30px; height:30px; border-radius:50%; display:grid; place-items:center; font-weight:900; font-size:16px;
+    background:radial-gradient(circle at 35% 30%,#bde0fe,#4361ee); color:#fff; border:2px solid var(--ink);
+  }
+  .card .stars{ font-weight:900; color:#b23a48; font-size:16px; }
+  .card .art{ font-size:56px; text-align:center; line-height:1.15; filter:drop-shadow(0 4px 4px rgba(0,0,0,.25)); }
+  .card .name{ font-weight:900; font-size:16px; text-align:center; line-height:1.1; }
+  .card .fam{
+    align-self:center; margin-top:3px; font-size:10px; font-weight:900; letter-spacing:1.5px;
+    padding:2px 8px; border-radius:999px; color:#fff;
+  }
+  .fam-SPICY{ background:var(--red);} .fam-FRESH{ background:#2a9d8f;} .fam-RICH{ background:#9d6b1e;}
+  .fam-NOODLE{ background:#e07a1f;} .fam-TRICK{ background:var(--plum);}
+  .card .fx{ margin-top:5px; font-size:12px; font-weight:700; text-align:center; line-height:1.25; opacity:.88; }
+  .card .key{ position:absolute; bottom:5px; right:8px; font-size:11px; font-weight:900; opacity:.45; }
+  .card.flying{ transition:transform .45s ease-in, opacity .45s; }
+
+  /* floating score + particles */
+  .floaty{
+    position:absolute; z-index:9; font-weight:900; font-size:26px; pointer-events:none;
+    text-shadow:0 2px 0 rgba(0,0,0,.5); animation:floatUp 1.15s ease-out forwards;
+  }
+  @keyframes floatUp{ to{ transform:translateY(-74px) scale(1.15); opacity:0; } }
+  .particle{ position:absolute; z-index:8; pointer-events:none; animation:burst .8s ease-out forwards; }
+  @keyframes burst{ to{ transform:translate(var(--dx),var(--dy)) rotate(160deg) scale(.4); opacity:0; } }
+  .shake{ animation:shake .45s; }
+  @keyframes shake{ 20%{transform:translateX(-9px);} 40%{transform:translateX(8px);} 60%{transform:translateX(-6px);} 80%{transform:translateX(4px);} }
+
+  /* ---------- overlays: title / end ---------- */
+  .overlay{
+    position:absolute; inset:0; z-index:20; display:flex; flex-direction:column; align-items:center; justify-content:center;
+    text-align:center; padding:20px; background:radial-gradient(800px 520px at 50% 38%, rgba(123,45,139,.55), rgba(10,4,24,.88) 75%);
+  }
+  .overlay.hidden{ display:none; }
+  .kicker{ font-weight:900; letter-spacing:5px; font-size:14px; color:var(--gold); text-transform:uppercase; }
+  h1.title{
+    font-size:clamp(54px,10vw,104px); line-height:.95; font-weight:900; letter-spacing:1px; margin:8px 0 4px;
+    background:linear-gradient(180deg,#ffe29a 15%,var(--orange) 55%,var(--red));
+    -webkit-background-clip:text; background-clip:text; color:transparent;
+    filter:drop-shadow(0 5px 0 rgba(0,0,0,.55));
+  }
+  .title-bowl{ font-size:74px; animation:bob 1.6s ease-in-out infinite alternate; filter:drop-shadow(0 8px 16px rgba(0,0,0,.5)); }
+  @keyframes bob{ from{ transform:translateY(0) rotate(-3deg);} to{ transform:translateY(-12px) rotate(3deg);} }
+  .tagline{ font-size:clamp(16px,2.4vw,21px); font-weight:800; max-width:640px; }
+  .howto{
+    margin:16px 0 6px; display:flex; gap:10px; flex-wrap:wrap; justify-content:center; max-width:820px;
+  }
+  .howto div{
+    background:rgba(0,0,0,.42); border:2px solid rgba(255,197,61,.55); border-radius:14px;
+    padding:9px 14px; font-weight:800; font-size:15px;
+  }
+  .big-btn{
+    margin-top:20px; cursor:pointer; border:3px solid var(--ink); border-radius:20px; padding:16px 52px;
+    font-family:inherit; font-size:27px; font-weight:900; letter-spacing:1px; color:var(--ink);
+    background:linear-gradient(180deg,#ffe29a,var(--gold)); box-shadow:0 7px 0 var(--ink);
+    transition:transform .1s, box-shadow .1s;
+  }
+  .big-btn:hover{ transform:translateY(-3px) scale(1.03); box-shadow:0 10px 0 var(--ink); }
+  .big-btn:active{ transform:translateY(4px); box-shadow:0 3px 0 var(--ink); }
+  .fineprint{ margin-top:14px; font-size:13px; font-weight:700; opacity:.8; }
+  #end-emoji{ font-size:92px; animation:bob 1.2s ease-in-out infinite alternate; }
+  #end-title{ font-size:clamp(44px,8vw,80px); font-weight:900; text-shadow:0 5px 0 rgba(0,0,0,.5); }
+  #end-stats{ font-size:19px; font-weight:800; margin-top:8px; line-height:1.55; }
+  @media (max-width:760px){
+    .card{ width:104px; height:156px; } .card .art{ font-size:40px; }
+    .bowl{ width:46vw; } .chef-meta{ min-width:0; } #foe-hand{ display:none; }
+  }
+</style>
+</head>
+<body>
+<div id="app">
+  <div class="lanterns" aria-hidden="true">
+    <span class="lantern">🏮</span><span class="lantern">🏮</span><span class="lantern">🏮</span>
+    <span class="lantern">🏮</span><span class="lantern">🏮</span><span class="lantern">🏮</span><span class="lantern">🏮</span>
+  </div>
+
+  <!-- opponent -->
+  <div class="chef-row" id="foe-row">
+    <div class="avatar foe">🦊</div>
+    <div class="chef-meta">
+      <div class="chef-name">Madame Miso</div>
+      <div class="chef-sub">Rival chef · undefeated*</div>
+      <div class="hearts" id="foe-hearts"></div>
+    </div>
+    <div class="spacer"></div>
+    <div id="foe-hand" aria-label="Opponent hand"></div>
+    <div class="pill" id="round-pill">ROUND 1 / 3</div>
+    <button class="icon-btn" id="mute-btn" title="Sound on/off (M)">🔇</button>
+  </div>
+
+  <div class="bowl-zone">
+    <div class="bowl" id="foe-bowl">
+      <div class="bowl-label"><span class="who">🍜 Miso's bowl</span><span class="flavor" id="foe-flavor">0<small> ★</small></span></div>
+      <div class="bowl-cards" id="foe-bowl-cards"><div class="bowl-empty">An empty bowl. Suspicious.</div></div>
+      <div class="synergy foe" id="foe-synergy"></div>
+    </div>
+  </div>
+
+  <div id="meter-wrap">
+    <div id="meter-labels"><span>🦊 MISO</span><span>TASTE-O-METER</span><span>YOU 🧑‍🍳</span></div>
+    <div id="meter"><div id="meter-fill"></div></div>
+  </div>
+
+  <div id="banner"><span class="pop-in">Build the tastiest bowl!</span></div>
+
+  <div class="bowl-zone">
+    <div class="bowl mine" id="my-bowl">
+      <div class="bowl-label"><span class="who">🍜 Your bowl</span><span class="flavor" id="my-flavor">0<small> ★</small></span></div>
+      <div class="bowl-cards" id="my-bowl-cards"><div class="bowl-empty">Click a card below to start cooking!</div></div>
+      <div class="synergy" id="my-synergy"></div>
+    </div>
+  </div>
+
+  <!-- player -->
+  <div id="hand-zone">
+    <div id="controls">
+      <span class="steam-label">STEAM</span>
+      <span id="steam"></span>
+      <button id="end-turn">SERVE ➜ END TURN</button>
+      <span class="pill" id="turn-pill">TURN 1 / 3</span>
+    </div>
+    <div id="hint">Click cards to cook them into your bowl — match families for synergy bonuses!</div>
+    <div id="hand"></div>
+    <div class="chef-row" style="justify-content:center; gap:10px;">
+      <div class="avatar" style="width:46px;height:46px;font-size:27px;">🧑‍🍳</div>
+      <div class="chef-name" style="font-size:17px;">You</div>
+      <div class="hearts" id="my-hearts" style="margin:0;"></div>
+    </div>
+  </div>
+
+  <!-- title overlay -->
+  <div class="overlay" id="title-screen">
+    <div class="kicker">🏮 The midnight noodle duel 🏮</div>
+    <div class="title-bowl">🍜</div>
+    <h1 class="title">RAMEN<br>RUMBLE</h1>
+    <p class="tagline">Out-cook Madame Miso in 3 bowls. Play ingredient cards, chase
+      synergy bonuses, sabotage her soup — highest flavour wins the round and burns the loser.</p>
+    <div class="howto">
+      <div>🃏 Click a card to cook it</div>
+      <div>💨 Steam pays the cost</div>
+      <div>🌶️+🌿 Spice + Fresh = +4★</div>
+      <div>❤️❤️❤️ Win bowls, burn hearts</div>
+    </div>
+    <button class="big-btn" id="play-btn">▶ START COOKING</button>
+    <p class="fineprint">60 seconds a match · mouse, tap, or keys 1–7 + Space · *she made that up</p>
+  </div>
+
+  <!-- end overlay -->
+  <div class="overlay hidden" id="end-screen">
+    <div id="end-emoji">🏆</div>
+    <div id="end-title">YOU WIN!</div>
+    <div id="end-stats"></div>
+    <button class="big-btn" id="again-btn">↻ REMATCH</button>
+    <p class="fineprint">Press Enter for a rematch</p>
+  </div>
+</div>
+<script src="game.js"></script>
+</body>
+</html>
